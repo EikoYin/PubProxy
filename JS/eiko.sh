@@ -4,7 +4,7 @@
 # 全局环境与基础依赖检查
 # ==============================================================================
 if [ "$EUID" -ne 0 ]; then
-    echo -e "${RED}错误：请使用 root 权限运行此脚本 (例如: sudo bash $0)${NC}"
+    echo "错误：请使用 root 权限运行此脚本 (例如: sudo bash $0)"
     exit 1
 fi
 
@@ -14,19 +14,19 @@ fi
 
 # 启用 IPv4 与 IPv6 内核转发（旁路网关透明代理必需）
 enable_ip_forward() {
-    echo -e "\n${GREEN}=== 启用 IPv4 / IPv6 内核转发 ===${NC}"
+    echo -e "\n=== 启用 IPv4 / IPv6 内核转发 ==="
     if [ -f /etc/sysctl.d/99-forward.conf ] && grep -q "net.ipv4.ip_forward=1" /etc/sysctl.d/99-forward.conf; then
-        echo -e "检测到 IP 转发配置已存在，跳过重复写入。"
+        echo "检测到 IP 转发配置已存在，跳过重复写入。"
     else
         echo -e 'net.ipv4.ip_forward=1\nnet.ipv6.conf.all.forwarding=1' > /etc/sysctl.d/99-forward.conf
         sysctl --system > /dev/null
-        echo -e "${GREEN}内核 IPv4/IPv6 转发已生效。${NC}"
+        echo "内核 IPv4/IPv6 转发已生效。"
     fi
 }
 
 # 配置 Mihomo 与 SingBox 的 Systemd 双向互斥锁，防止双内核同时启动抢占端口与 TUN 网卡
 setup_systemd_conflict() {
-    echo -e "\n${GREEN}=== 配置 Mihomo 与 SingBox 服务互斥防冲突 ===${NC}"
+    echo -e "\n=== 配置 Mihomo 与 SingBox 服务互斥防冲突 ==="
     mkdir -p /etc/systemd/system/mihomo.service.d
     cat << 'EOF' > /etc/systemd/system/mihomo.service.d/override.conf
 [Unit]
@@ -42,22 +42,22 @@ After=mihomo.service
 EOF
 
     systemctl daemon-reload
-    echo -e "${GREEN}已通过 Systemd Override 配置双向互斥锁（启动其一将自动停止另一方）。${NC}"
+    echo "已通过 Systemd Override 配置双向互斥锁（启动其一将自动停止另一方）。"
 }
 
 # ==============================================================================
 # 模块 1：服务端部署 - VPS 系统优化与安全加固
 # ==============================================================================
 server_optimize() {
-    echo -e "${GREEN}=== 1. 校准系统时区为 Asia/Shanghai ===${NC}"
+    echo "=== 1. 校准系统时区为 Asia/Shanghai ==="
     timedatectl set-timezone Asia/Shanghai
     timedatectl set-ntp true
-    echo -e "当前系统时间: ${GREEN}$(date '+%Y-%m-%d %H:%M:%S %Z')${NC}"
+    echo "当前系统时间: $(date '+%Y-%m-%d %H:%M:%S %Z')"
 
-    echo -e "\n${GREEN}=== 2. 配置 Swap 虚拟内存 ===${NC}"
+    echo -e "\n=== 2. 配置 Swap 虚拟内存 ==="
     CURRENT_SWAP=$(free -m | awk '/^Swap:/ {print $2}')
     if [ "$CURRENT_SWAP" -gt 0 ]; then
-        echo -e "检测到系统已存在 Swap (${GREEN}${CURRENT_SWAP} MB${NC})，跳过创建。"
+        echo "检测到系统已存在 Swap (${CURRENT_SWAP} MB)，跳过创建。"
     else
         echo "系统当前无 Swap，开始配置虚拟内存："
         echo "【配置建议参考】"
@@ -70,7 +70,7 @@ server_optimize() {
             if [[ "$swap_size" =~ ^[0-9]+[GgMm]$ ]]; then
                 break
             else
-                echo -e "${RED}格式无效！请输入数字加 G 或 M（例如 1G 或 1024M）。${NC}"
+                echo "格式无效！请输入数字加 G 或 M（例如 1G 或 1024M）。"
             fi
         done
 
@@ -79,11 +79,11 @@ server_optimize() {
             if [[ "$swap_tendency" =~ ^[0-9]+$ ]] && [ "$swap_tendency" -ge 0 ] && [ "$swap_tendency" -le 100 ]; then
                 break
             else
-                echo -e "${RED}输入无效！请输入 0 到 100 之间的整数。${NC}"
+                echo "输入无效！请输入 0 到 100 之间的整数。"
             fi
         done
 
-        echo -e "${YELLOW}正在创建 ${swap_size} 的 Swap 文件...${NC}"
+        echo "正在创建 ${swap_size} 的 Swap 文件..."
         if ! fallocate -l "$swap_size" /swapfile 2>/dev/null; then
             SIZE_NUM=$(echo "$swap_size" | grep -oE '^[0-9]+')
             SIZE_UNIT=$(echo "$swap_size" | grep -oE '[GgMm]$' | tr '[:lower:]' '[:upper:]')
@@ -105,13 +105,13 @@ server_optimize() {
 
         echo "vm.swappiness=${swap_tendency}" > /etc/sysctl.d/99-swappiness.conf
         sysctl --system > /dev/null
-        echo -e "${GREEN}Swap (${swap_size}) 已启用，vm.swappiness=${swap_tendency} 已生效。${NC}"
+        echo "Swap (${swap_size}) 已启用，vm.swappiness=${swap_tendency} 已生效。"
     fi
 
-    echo -e "\n${GREEN}=== 3. 设置 IPv4 优先解析 ===${NC}"
+    echo -e "\n=== 3. 设置 IPv4 优先解析 ==="
     FIRST_IP=$(getent ahosts www.cloudflare.com 2>/dev/null | awk 'NR==1 {print $1}')
     if [[ "$FIRST_IP" == *":"* ]]; then
-        echo -e "${YELLOW}检测到当前系统为 IPv6 优先 (${FIRST_IP})，正在修改 /etc/gai.conf...${NC}"
+        echo "检测到当前系统为 IPv6 优先 (${FIRST_IP})，正在修改 /etc/gai.conf..."
         if [ -f /etc/gai.conf ]; then
             sed -i 's/^#precedence ::ffff:0:0\/96  100/precedence ::ffff:0:0\/96  100/' /etc/gai.conf
             sed -i 's/^# precedence ::ffff:0:0\/96  100/precedence ::ffff:0:0\/96  100/' /etc/gai.conf
@@ -122,16 +122,16 @@ server_optimize() {
             echo "precedence ::ffff:0:0/96  100" > /etc/gai.conf
         fi
         NEW_FIRST_IP=$(getent ahosts www.cloudflare.com 2>/dev/null | awk 'NR==1 {print $1}')
-        echo -e "修改完成！当前解析优先地址: ${GREEN}${NEW_FIRST_IP}${NC}"
+        echo "修改完成！当前解析优先地址: ${NEW_FIRST_IP}"
     else
-        echo -e "检测到当前系统已是 IPv4 优先 (${GREEN}${FIRST_IP:-IPv4}${NC})，跳过修改。"
+        echo "检测到当前系统已是 IPv4 优先 (${FIRST_IP:-IPv4})，跳过修改。"
     fi
 
-    echo -e "\n${GREEN}=== 4. 安装并配置 Fail2ban 防暴力破解 ===${NC}"
+    echo -e "\n=== 4. 安装并配置 Fail2ban 防暴力破解 ==="
     if command -v fail2ban-client &> /dev/null && [ -f /etc/fail2ban/jail.d/sshd.local ]; then
-        echo -e "检测到 Fail2ban 已安装且已存在 sshd 规则配置，跳过设置。"
+        echo "检测到 Fail2ban 已安装且已存在 sshd 规则配置，跳过设置。"
     else
-        echo -e "${YELLOW}正在安装并配置 Fail2ban（10分钟内失败5次封禁1小时）...${NC}"
+        echo "正在安装并配置 Fail2ban（10分钟内失败5次封禁1小时）..."
         apt-get update -y && apt-get install -y fail2ban
         cat << 'EOF' > /etc/fail2ban/jail.d/sshd.local
 [sshd]
@@ -143,21 +143,21 @@ bantime = 1h
 EOF
         systemctl enable --now fail2ban
         systemctl restart fail2ban
-        echo -e "${GREEN}Fail2ban 已启动并加载 systemd sshd 规则。${NC}"
+        echo "Fail2ban 已启动并加载 systemd sshd 规则。"
     fi
 
-    echo -e "\n${GREEN}=== 5. 是否安装 Docker（含日志大小限制） ===${NC}"
+    echo -e "\n=== 5. 是否安装 Docker（含日志大小限制） ==="
     echo "请选择是否安装 Docker："
     echo "  1) 安装 Docker（自动配置单容器日志上限 10MB × 3 份）"
     echo "  2) 跳过安装"
     read -p "请输入选项 [1 或 2] (默认 2): " docker_choice < /dev/tty
 
     if [ "$docker_choice" == "1" ]; then
-        echo -e "${YELLOW}正在安装 Docker...${NC}"
+        echo "正在安装 Docker..."
         curl -fsSL https://get.docker.com | sh
         systemctl enable --now docker
         
-        echo -e "${YELLOW}正在配置 Docker 日志限制 (/etc/docker/daemon.json)...${NC}"
+        echo "正在配置 Docker 日志限制 (/etc/docker/daemon.json)..."
         mkdir -p /etc/docker
         cat << 'EOF' > /etc/docker/daemon.json
 {
@@ -169,12 +169,12 @@ EOF
 }
 EOF
         systemctl restart docker
-        echo -e "${GREEN}Docker 安装及日志限制配置完成！${NC}"
+        echo "Docker 安装及日志限制配置完成！"
     else
         echo "已跳过 Docker 安装。"
     fi
 
-    echo -e "\n${GREEN}=== 6. 配置 UFW 防火墙与修改 SSH 端口 ===${NC}"
+    echo -e "\n=== 6. 配置 UFW 防火墙与修改 SSH 端口 ==="
     apt-get update -y && apt-get install -y ufw
 
     CURRENT_SSH_PORT=$(ss -tlnp | grep -E 'sshd|ssh\.socket' | awk '{print $4}' | grep -oE '[0-9]+$' | head -n 1)
@@ -188,11 +188,11 @@ EOF
         elif [[ "$new_ssh_port" =~ ^[0-9]+$ ]] && [ "$new_ssh_port" -ge 1 ] && [ "$new_ssh_port" -le 65535 ]; then
             break
         else
-            echo -e "${RED}端口号无效！请输入 1 到 65535 之间的纯数字。${NC}"
+            echo "端口号无效！请输入 1 到 65535 之间的纯数字。"
         fi
     done
 
-    echo -e "\n${YELLOW}配置额外放行端口（SSH 端口 ${new_ssh_port} 已自动放行，切勿重复输入）：${NC}"
+    echo -e "\n配置额外放行端口（SSH 端口 ${new_ssh_port} 已自动放行，切勿重复输入）："
     echo "1) 仅放行 TCP 协议的端口（多个端口用空格隔开，例如: 80 8080，无则直接回车）："
     read -p "TCP 端口: " tcp_ports < /dev/tty
 
@@ -208,7 +208,7 @@ EOF
         for port in $tcp_ports; do
             if [[ "$port" =~ ^[0-9]+$ ]]; then
                 ufw allow "${port}/tcp"
-                echo -e "已放行 TCP 端口: ${GREEN}${port}/tcp${NC}"
+                echo "已放行 TCP 端口: ${port}/tcp"
             fi
         done
     fi
@@ -217,16 +217,16 @@ EOF
         for port in $all_ports; do
             if [[ "$port" =~ ^[0-9]+$ ]]; then
                 ufw allow "${port}"
-                echo -e "已放行 TCP+UDP 端口: ${GREEN}${port}${NC}"
+                echo "已放行 TCP+UDP 端口: ${port}"
             fi
         done
     fi
 
     ufw --force enable
-    echo -e "${GREEN}UFW 防火墙已启动！${NC}"
+    echo "UFW 防火墙已启动！"
 
     if [ "$new_ssh_port" != "$CURRENT_SSH_PORT" ]; then
-        echo -e "${YELLOW}正在将 SSH 端口修改为 ${new_ssh_port}...${NC}"
+        echo "正在将 SSH 端口修改为 ${new_ssh_port}..."
         if grep -qE "^#?Port " /etc/ssh/sshd_config; then
             sed -i -E "s/^#?Port .*/Port ${new_ssh_port}/" /etc/ssh/sshd_config
         else
@@ -238,19 +238,19 @@ EOF
             systemctl restart ssh.socket
         fi
         systemctl restart ssh
-        echo -e "${GREEN}SSH 端口已修改为 ${new_ssh_port} 并重启服务。${NC}"
+        echo "SSH 端口已修改为 ${new_ssh_port} 并重启服务。"
     else
         echo "SSH 端口保持 ${CURRENT_SSH_PORT} 不变。"
     fi
 
-    echo -e "\n${GREEN}====================================================${NC}"
-    echo -e "${GREEN}   VPS 初始化与安全优化全部完成！                     ${NC}"
-    echo -e "   当前 SSH 端口: ${YELLOW}${new_ssh_port}${NC}                         "
+    echo -e "\n===================================================="
+    echo "   VPS 初始化与安全优化全部完成！"
+    echo "   当前 SSH 端口: ${new_ssh_port}"
     if [ "$new_ssh_port" != "$CURRENT_SSH_PORT" ]; then
-        echo -e "   提示：用新端口 ${YELLOW}${new_ssh_port}${NC} 测试登录成功后，可执行以下命令删除旧端口规则："
-        echo -e "   ${YELLOW}ufw delete allow ${CURRENT_SSH_PORT}/tcp${NC}"
+        echo "   提示：用新端口 ${new_ssh_port} 测试登录成功后，可执行以下命令删除旧端口规则："
+        echo "   ufw delete allow ${CURRENT_SSH_PORT}/tcp"
     fi
-    echo -e "${GREEN}====================================================${NC}"
+    echo "===================================================="
     ufw status numbered
 }
 
@@ -258,36 +258,36 @@ EOF
 # 模块 2：服务端部署 - 搭建 SingBox 代理节点
 # ==============================================================================
 server_node_install() {
-    echo -e "${GREEN}=== 1. 检查并开启 BBR 拥塞控制 ===${NC}"
+    echo "=== 1. 检查并开启 BBR 拥塞控制 ==="
     CURRENT_CC=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo "")
     CURRENT_QDISC=$(sysctl -n net.core.default_qdisc 2>/dev/null || echo "")
 
     if [ "$CURRENT_CC" == "bbr" ] && [ "$CURRENT_QDISC" == "fq" ]; then
         echo "BBR 与 fq 队列已处于开启状态，跳过配置。"
     else
-        echo -e "${YELLOW}正在配置并开启 BBR...${NC}"
+        echo "正在配置并开启 BBR..."
         cat << 'EOF' > /etc/sysctl.d/99-bbr.conf
 net.core.default_qdisc=fq
 net.ipv4.tcp_congestion_control=bbr
 EOF
         sysctl --system > /dev/null
-        echo -e "当前拥塞控制算法: ${GREEN}$(sysctl -n net.ipv4.tcp_congestion_control)${NC}"
-        echo -e "当前默认队列算法: ${GREEN}$(sysctl -n net.core.default_qdisc)${NC}"
+        echo "当前拥塞控制算法: $(sysctl -n net.ipv4.tcp_congestion_control)"
+        echo "当前默认队列算法: $(sysctl -n net.core.default_qdisc)"
     fi
 
-    echo -e "\n${GREEN}=== 2. 安装 SingBox 官方内核 ===${NC}"
-    echo -e "${YELLOW}正在从官方源安装 SingBox...${NC}"
+    echo -e "\n=== 2. 安装 SingBox 官方内核 ==="
+    echo "正在从官方源安装 SingBox..."
     if ! curl -fsSL https://sing-box.app/install.sh | sh; then
-        echo -e "${RED}错误：SingBox 官方安装脚本执行失败！${NC}"
+        echo "错误：SingBox 官方安装脚本执行失败！"
         return 1
     fi
 
     if ! command -v sing-box >/dev/null 2>&1 || { [ ! -f /lib/systemd/system/sing-box.service ] && [ ! -f /etc/systemd/system/sing-box.service ]; }; then
-        echo -e "${RED}错误：未检测到 sing-box 可执行文件或 systemd 服务，安装未成功！${NC}"
+        echo "错误：未检测到 sing-box 可执行文件或 systemd 服务，安装未成功！"
         return 1
     fi
 
-    echo -e "\n${GREEN}=== 3. 配置 config.json ===${NC}"
+    echo -e "\n=== 3. 配置 config.json ==="
     mkdir -p /etc/sing-box
     echo "请选择配置文件获取方式："
     echo "  1) 远程链接下载（支持 GitHub / Secret Gist 原始链接）"
@@ -297,41 +297,41 @@ EOF
     if [ "$cfg_choice" == "1" ]; then
         read -p "请输入配置文件的下载链接: " cfg_url < /dev/tty
         if [ -z "$cfg_url" ]; then
-            echo -e "${RED}错误：下载链接不能为空！${NC}"
+            echo "错误：下载链接不能为空！"
             return 1
         fi
         
         echo "正在下载配置文件..."
         if ! curl -fsSL "$cfg_url" -o /tmp/temp_config.json; then
-            echo -e "${RED}错误：下载失败，请检查链接或网络！${NC}"
+            echo "错误：下载失败，请检查链接或网络！"
             return 1
         fi
         
         if [ -s /tmp/temp_config.json ]; then
             mv -f /tmp/temp_config.json /etc/sing-box/config.json
-            echo -e "${GREEN}下载完成，已自动重命名为 config.json 并覆盖默认配置。${NC}"
+            echo "下载完成，已自动重命名为 config.json 并覆盖默认配置。"
         else
             rm -f /tmp/temp_config.json
-            echo -e "${RED}错误：下载的文件为空，保留原配置并终止！${NC}"
+            echo "错误：下载的文件为空，保留原配置并终止！"
             return 1
         fi
     else
-        echo -e "${YELLOW}请现在将配置文件上传至 /etc/sing-box/ 目录，确保文件名为 config.json 并覆盖原文件。${NC}"
+        echo "请现在将配置文件上传至 /etc/sing-box/ 目录，确保文件名为 config.json 并覆盖原文件。"
         read -p "确认已覆盖妥当后，按 [回车键] 继续..." < /dev/tty
     fi
 
     if [ ! -s /etc/sing-box/config.json ]; then
-        echo -e "${RED}错误：未检测到 /etc/sing-box/config.json 或文件为空，操作终止！${NC}"
+        echo "错误：未检测到 /etc/sing-box/config.json 或文件为空，操作终止！"
         return 1
     fi
 
     echo "正在校验配置文件语法..."
     if ! sing-box check -c /etc/sing-box/config.json; then
-        echo -e "${RED}错误：SingBox 配置文件校验未通过，请检查配置！${NC}"
+        echo "错误：SingBox 配置文件校验未通过，请检查配置！"
         return 1
     fi
 
-    echo -e "\n${GREEN}=== 4. UFW 防火墙放行节点端口 ===${NC}"
+    echo -e "\n=== 4. UFW 防火墙放行节点端口 ==="
     if command -v ufw &> /dev/null; then
         while true; do
             echo "请输入节点监听的端口号（默认同时放行 TCP+UDP，多个端口用空格分隔，例如: 443 8443）："
@@ -339,31 +339,31 @@ EOF
             if [ -n "$fw_ports" ] && [[ "$fw_ports" =~ ^[0-9[:space:]]+$ ]]; then
                 for port in $fw_ports; do
                     ufw allow "$port"
-                    echo -e "已放行端口 (TCP+UDP): ${GREEN}${port}${NC}"
+                    echo "已放行端口 (TCP+UDP): ${port}"
                 done
                 break
             else
-                echo -e "${RED}输入无效！端口号不能为空且只能包含数字（多个端口用空格隔开），请重新输入。${NC}"
+                echo "输入无效！端口号不能为空且只能包含数字（多个端口用空格隔开），请重新输入。"
             fi
         done
     else
-        echo -e "${YELLOW}未检测到 ufw 命令，跳过防火墙端口放行。${NC}"
+        echo "未检测到 ufw 命令，跳过防火墙端口放行。"
     fi
 
-    echo -e "\n${GREEN}=== 5. 赋予 SingBox 目录权限 ===${NC}"
+    echo -e "\n=== 5. 赋予 SingBox 目录权限 ==="
     if id sing-box >/dev/null 2>&1; then
         chown -R sing-box:sing-box /etc/sing-box/
         echo "已将 /etc/sing-box/ 所有权赋予 sing-box 用户。"
     fi
 
-    echo -e "\n${GREEN}=== 6. 设置开机自启并启动服务 ===${NC}"
+    echo -e "\n=== 6. 设置开机自启并启动服务 ==="
     systemctl enable sing-box
     systemctl restart sing-box
     echo "SingBox 服务已启动并设为开机自启。"
 
-    echo -e "\n${GREEN}=========================================${NC}"
-    echo -e "${GREEN}  SingBox 服务端部署完成！当前状态如下： ${NC}"
-    echo -e "${GREEN}=========================================${NC}"
+    echo -e "\n========================================="
+    echo "  SingBox 服务端部署完成！当前状态如下："
+    echo "========================================="
     systemctl status sing-box --no-pager
 }
 
@@ -482,7 +482,7 @@ EOF
             systemctl restart dhcpcd
         fi
 
-        echo -e "${GREEN}✅ 静态 IP 与网关 DNS (nameserver $GATEWAY) 已写入！${NC}"
+        echo "✅ 静态 IP 与网关 DNS (nameserver $GATEWAY) 已写入！"
 
         echo -e "\n请选择网络生效方式："
         echo "  1) 暂不重启网卡（推荐：保持当前 SSH 连接，全部配置完后统一 reboot 重启系统）"
@@ -490,11 +490,11 @@ EOF
         read -p "请输入选项 [1 或 2] (默认 1): " apply_net < /dev/tty
 
         if [ "$apply_net" == "2" ]; then
-            echo -e "${YELLOW}正在重启网络服务...${NC}"
+            echo "正在重启网络服务..."
             systemctl restart networking
-            echo -e "${GREEN}✅ 网络服务已重启，当前静态 IP (${STATIC_IP}) 已生效！${NC}"
+            echo "✅ 网络服务已重启，当前静态 IP (${STATIC_IP}) 已生效！"
         else
-            echo -e "${GREEN}已保留当前连接，新静态 IP (${STATIC_IP}) 将在下次 reboot 重启系统后正式生效。${NC}"
+            echo "已保留当前连接，新静态 IP (${STATIC_IP}) 将在下次 reboot 重启系统后正式生效。"
         fi
     else
         echo "已取消网络修改。"
@@ -510,18 +510,18 @@ client_install_mihomo() {
     local MODE=${1:-"single"}
     local PRESET_NET=${2:-""}
 
-    echo -e "\n${GREEN}=== [Mihomo] 1. 安装 Mihomo 内核 ===${NC}"
+    echo -e "\n=== [Mihomo] 1. 安装 Mihomo 内核 ==="
     echo "请选择内核获取方式："
     echo "  1) 在线下载（自动获取最新 Release 版本）"
     echo "  2) 手动上传（自行上传二进制文件至 /usr/local/bin/mihomo）"
     read -p "请输入选项 [1 或 2] (默认 1): " bin_choice < /dev/tty
 
     if [ "$bin_choice" == "2" ]; then
-        echo -e "${YELLOW}请现在将你的内核文件上传至 /usr/local/bin/ 目录，并确保重命名为 mihomo。${NC}"
+        echo "请现在将你的内核文件上传至 /usr/local/bin/ 目录，并确保重命名为 mihomo。"
         read -p "确认已放置妥当后，按 [回车键] 继续..." < /dev/tty
         
         if [ ! -f /usr/local/bin/mihomo ]; then
-            echo -e "${RED}错误：未检测到 /usr/local/bin/mihomo 文件，操作终止！${NC}"
+            echo "错误：未检测到 /usr/local/bin/mihomo 文件，操作终止！"
             return 1
         fi
     else
@@ -541,19 +541,19 @@ client_install_mihomo() {
         LATEST_TAG=$(curl -fsSL "$API_URL" | grep -oE '"tag_name":[[:space:]]*"v[^"]+"' | head -n 1 | grep -oE 'v[^"]+')
         
         if [ -z "$LATEST_TAG" ]; then
-            echo -e "${RED}错误：获取最新版本号失败，请检查网络或改用手动上传模式！${NC}"
+            echo "错误：获取最新版本号失败，请检查网络或改用手动上传模式！"
             return 1
         fi
-        echo -e "检测到最新版本: ${GREEN}${LATEST_TAG}${NC}"
+        echo "检测到最新版本: ${LATEST_TAG}"
 
         DOWNLOAD_URL="https://github.com/MetaCubeX/mihomo/releases/download/${LATEST_TAG}/mihomo-linux-amd64-v3-${LATEST_TAG}.gz"
         if [ "$net_choice" != "2" ]; then
             DOWNLOAD_URL="https://gh-proxy.com/${DOWNLOAD_URL}"
         fi
 
-        echo -e "${YELLOW}正在下载并解压 Mihomo 内核...${NC}"
+        echo "正在下载并解压 Mihomo 内核..."
         if ! curl -fsSL "$DOWNLOAD_URL" -o /tmp/mihomo.gz; then
-            echo -e "${RED}错误：内核下载失败！${NC}"
+            echo "错误：内核下载失败！"
             return 1
         fi
         gzip -d -f /tmp/mihomo.gz
@@ -561,9 +561,9 @@ client_install_mihomo() {
     fi
 
     chmod 755 /usr/local/bin/mihomo
-    echo -e "${GREEN}内核就绪，已赋予 755 执行权限。${NC}"
+    echo "内核就绪，已赋予 755 执行权限。"
 
-    echo -e "\n${GREEN}=== [Mihomo] 2. 配置 config.yaml ===${NC}"
+    echo -e "\n=== [Mihomo] 2. 配置 config.yaml ==="
     mkdir -p /etc/mihomo
 
     echo "请选择配置文件获取方式："
@@ -574,41 +574,41 @@ client_install_mihomo() {
     if [ "$cfg_choice" == "1" ]; then
         read -p "请输入配置文件的下载链接: " cfg_url < /dev/tty
         if [ -z "$cfg_url" ]; then
-            echo -e "${RED}错误：下载链接不能为空！${NC}"
+            echo "错误：下载链接不能为空！"
             return 1
         fi
         
         echo "正在下载配置文件..."
         if ! curl -fsSL "$cfg_url" -o /tmp/temp_config.yaml; then
-            echo -e "${RED}错误：配置文件下载失败！${NC}"
+            echo "错误：配置文件下载失败！"
             return 1
         fi
         
         if [ -s /tmp/temp_config.yaml ]; then
             mv -f /tmp/temp_config.yaml /etc/mihomo/config.yaml
-            echo -e "${GREEN}下载完成，已自动重命名为 config.yaml 并存入 /etc/mihomo/。${NC}"
+            echo "下载完成，已自动重命名为 config.yaml 并存入 /etc/mihomo/。"
         else
             rm -f /tmp/temp_config.yaml
-            echo -e "${RED}错误：下载的文件为空，操作终止！${NC}"
+            echo "错误：下载的文件为空，操作终止！"
             return 1
         fi
     else
-        echo -e "${YELLOW}请现在将配置文件上传至 /etc/mihomo/ 目录，并确保文件名为 config.yaml。${NC}"
+        echo "请现在将配置文件上传至 /etc/mihomo/ 目录，并确保文件名为 config.yaml。"
         read -p "确认已上传妥当后，按 [回车键] 继续..." < /dev/tty
     fi
 
     if [ ! -s /etc/mihomo/config.yaml ]; then
-        echo -e "${RED}错误：未检测到 /etc/mihomo/config.yaml 或文件为空，操作终止！${NC}"
+        echo "错误：未检测到 /etc/mihomo/config.yaml 或文件为空，操作终止！"
         return 1
     fi
 
     echo "正在校验配置文件语法..."
     if ! /usr/local/bin/mihomo -t -d /etc/mihomo; then
-        echo -e "${RED}错误：Mihomo 配置文件校验未通过，请检查配置！${NC}"
+        echo "错误：Mihomo 配置文件校验未通过，请检查配置！"
         return 1
     fi
 
-    echo -e "\n${GREEN}=== [Mihomo] 3. 创建 systemd 守护服务 ===${NC}"
+    echo -e "\n=== [Mihomo] 3. 创建 systemd 守护服务 ==="
     cat << 'EOF' > /etc/systemd/system/mihomo.service
 [Unit]
 Description=mihomo Daemon, Another Clash Kernel.
@@ -635,12 +635,12 @@ EOF
         systemctl enable mihomo
         systemctl restart mihomo
         enable_ip_forward
-        echo -e "\n${GREEN}=========================================${NC}"
-        echo -e "${GREEN}   Mihomo 部署全部完成！当前状态如下：    ${NC}"
-        echo -e "${GREEN}=========================================${NC}"
+        echo -e "\n========================================="
+        echo "   Mihomo 部署全部完成！当前状态如下："
+        echo "========================================="
         systemctl status mihomo --no-pager
     else
-        echo -e "${YELLOW}[双内核模式] Mihomo 已配置就绪，暂不启动，等待主备设置...${NC}"
+        echo "[双内核模式] Mihomo 已配置就绪，暂不启动，等待主备设置..."
     fi
 }
 
@@ -653,7 +653,7 @@ client_install_singbox() {
     local MODE=${1:-"single"}
     local PRESET_NET=${2:-""}
 
-    echo -e "\n${GREEN}=== [SingBox] 1. 安装 SingBox 内核 ===${NC}"
+    echo -e "\n=== [SingBox] 1. 安装 SingBox 内核 ==="
     local net_choice="$PRESET_NET"
     if [ -z "$net_choice" ]; then
         echo "请选择当前机器的网络环境："
@@ -664,26 +664,26 @@ client_install_singbox() {
     fi
 
     if [ "$net_choice" != "2" ]; then
-        echo -e "${YELLOW}正在通过国内代理镜像安装 SingBox...${NC}"
+        echo "正在通过国内代理镜像安装 SingBox..."
         if ! curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/SagerNet/sing-box/stable/docs/installation/tools/install.sh | sed 's#https://github.com/#https://gh-proxy.com/https://github.com/#' | sh; then
-            echo -e "${RED}错误：SingBox 安装失败！${NC}"
+            echo "错误：SingBox 安装失败！"
             return 1
         fi
     else
-        echo -e "${YELLOW}正在通过海外官方源安装 SingBox...${NC}"
+        echo "正在通过海外官方源安装 SingBox..."
         if ! curl -fsSL https://sing-box.app/install.sh | sh; then
-            echo -e "${RED}错误：SingBox 安装失败！${NC}"
+            echo "错误：SingBox 安装失败！"
             return 1
         fi
     fi
 
     # 强制校验安装是否真正落盘成功
     if ! command -v sing-box >/dev/null 2>&1 || { [ ! -f /lib/systemd/system/sing-box.service ] && [ ! -f /etc/systemd/system/sing-box.service ]; }; then
-        echo -e "${RED}错误：未检测到 sing-box 程序或 sing-box.service 服务，安装失败，已终止后续步骤！${NC}"
+        echo "错误：未检测到 sing-box 程序或 sing-box.service 服务，安装失败，已终止后续步骤！"
         return 1
     fi
 
-    echo -e "\n${GREEN}=== [SingBox] 2. 配置 config.json ===${NC}"
+    echo -e "\n=== [SingBox] 2. 配置 config.json ==="
     mkdir -p /etc/sing-box
     echo "请选择配置文件获取方式："
     echo "  1) 远程链接下载（支持 GitHub / Secret Gist 原始链接）"
@@ -693,41 +693,41 @@ client_install_singbox() {
     if [ "$cfg_choice" == "1" ]; then
         read -p "请输入配置文件的下载链接: " cfg_url < /dev/tty
         if [ -z "$cfg_url" ]; then
-            echo -e "${RED}错误：下载链接不能为空！${NC}"
+            echo "错误：下载链接不能为空！"
             return 1
         fi
         
         echo "正在下载配置文件..."
         if ! curl -fsSL "$cfg_url" -o /tmp/temp_config.json; then
-            echo -e "${RED}错误：配置文件下载失败！${NC}"
+            echo "错误：配置文件下载失败！"
             return 1
         fi
         
         if [ -s /tmp/temp_config.json ]; then
             mv -f /tmp/temp_config.json /etc/sing-box/config.json
-            echo -e "${GREEN}下载完成，已自动重命名为 config.json 并覆盖原默认配置。${NC}"
+            echo "下载完成，已自动重命名为 config.json 并覆盖原默认配置。"
         else
             rm -f /tmp/temp_config.json
-            echo -e "${RED}错误：下载的文件为空，操作终止！${NC}"
+            echo "错误：下载的文件为空，操作终止！"
             return 1
         fi
     else
-        echo -e "${YELLOW}请现在将配置文件上传至 /etc/sing-box/ 目录，确保文件名为 config.json 并覆盖原文件。${NC}"
+        echo "请现在将配置文件上传至 /etc/sing-box/ 目录，确保文件名为 config.json 并覆盖原文件。"
         read -p "确认已覆盖妥当后，按 [回车键] 继续..." < /dev/tty
     fi
 
     if [ ! -s /etc/sing-box/config.json ]; then
-        echo -e "${RED}错误：未检测到 /etc/sing-box/config.json 或文件为空，操作终止！${NC}"
+        echo "错误：未检测到 /etc/sing-box/config.json 或文件为空，操作终止！"
         return 1
     fi
 
     echo "正在校验配置文件语法..."
     if ! sing-box check -c /etc/sing-box/config.json; then
-        echo -e "${RED}错误：SingBox 配置文件校验未通过，请检查配置！${NC}"
+        echo "错误：SingBox 配置文件校验未通过，请检查配置！"
         return 1
     fi
 
-    echo -e "\n${GREEN}=== [SingBox] 3. 赋予目录权限 ===${NC}"
+    echo -e "\n=== [SingBox] 3. 赋予目录权限 ==="
     if id sing-box >/dev/null 2>&1; then
         chown -R sing-box:sing-box /etc/sing-box
         echo "已将 /etc/sing-box 所有权赋予 sing-box 用户。"
@@ -737,12 +737,12 @@ client_install_singbox() {
         systemctl enable sing-box
         systemctl restart sing-box
         enable_ip_forward
-        echo -e "\n${GREEN}=========================================${NC}"
-        echo -e "${GREEN}   SingBox 部署全部完成！当前状态如下：   ${NC}"
-        echo -e "${GREEN}=========================================${NC}"
+        echo -e "\n========================================="
+        echo "   SingBox 部署全部完成！当前状态如下："
+        echo "========================================="
         systemctl status sing-box --no-pager
     else
-        echo -e "${YELLOW}[双内核模式] SingBox 已配置就绪，暂不启动，等待主备设置...${NC}"
+        echo "[双内核模式] SingBox 已配置就绪，暂不启动，等待主备设置..."
     fi
 }
 
@@ -750,22 +750,22 @@ client_install_singbox() {
 # 模块 6：客户端部署 - 同时安装 Mihomo 和 SingBox（双内核互斥共存）
 # ==============================================================================
 client_install_both() {
-    echo -e "\n${GREEN}=== 双内核安装前置设置 ===${NC}"
+    echo -e "\n=== 双内核安装前置设置 ==="
     echo "请选择当前机器的网络环境（两款内核将共用此下载源设置）："
     echo "  1) 国内环境（使用 gh-proxy.com 镜像加速）"
     echo "  2) 海外环境（直连 GitHub / 官方源）"
     read -p "请输入选项 [1 或 2] (默认 1): " shared_net < /dev/tty
     shared_net=${shared_net:-1}
 
-    echo -e "\n${CYAN}>>> 第一步：安装并配置 Mihomo <<<${NC}"
+    echo -e "\n>>> 第一步：安装并配置 Mihomo <<<"
     if ! client_install_mihomo "dual" "$shared_net"; then
-        echo -e "${RED}Mihomo 安装中断，已返回上一级菜单。${NC}"
+        echo "Mihomo 安装中断，已返回上一级菜单。"
         return 1
     fi
 
-    echo -e "\n${CYAN}>>> 第二步：安装并配置 SingBox <<<${NC}"
+    echo -e "\n>>> 第二步：安装并配置 SingBox <<<"
     if ! client_install_singbox "dual" "$shared_net"; then
-        echo -e "${RED}SingBox 安装中断，已返回上一级菜单。${NC}"
+        echo "SingBox 安装中断，已返回上一级菜单。"
         return 1
     fi
 
@@ -776,7 +776,7 @@ client_install_both() {
     setup_systemd_conflict
 
     while true; do
-        echo -e "\n${GREEN}=== 请选择默认主用内核 ===${NC}"
+        echo -e "\n=== 请选择默认主用内核 ==="
         echo "  1. Mihomo（同时停止并禁用 SingBox）"
         echo "  2. SingBox（同时停止并禁用 Mihomo）"
         echo "  0. 返回上一级"
@@ -785,18 +785,18 @@ client_install_both() {
             1)
                 systemctl disable --now sing-box 2>/dev/null || true
                 systemctl enable --now mihomo
-                echo -e "\n${GREEN}====================================================${NC}"
-                echo -e "${GREEN}  双内核部署完成！当前默认主用内核：Mihomo          ${NC}"
-                echo -e "${GREEN}====================================================${NC}"
+                echo -e "\n===================================================="
+                echo "  双内核部署完成！当前默认主用内核：Mihomo"
+                echo "===================================================="
                 systemctl status mihomo --no-pager
                 break
                 ;;
             2)
                 systemctl disable --now mihomo 2>/dev/null || true
                 systemctl enable --now sing-box
-                echo -e "\n${GREEN}====================================================${NC}"
-                echo -e "${GREEN}  双内核部署完成！当前默认主用内核：SingBox         ${NC}"
-                echo -e "${GREEN}====================================================${NC}"
+                echo -e "\n===================================================="
+                echo "  双内核部署完成！当前默认主用内核：SingBox"
+                echo "===================================================="
                 systemctl status sing-box --no-pager
                 break
                 ;;
@@ -805,7 +805,7 @@ client_install_both() {
                 break
                 ;;
             *)
-                echo -e "${RED}输入无效，请输入 0-2！${NC}"
+                echo "输入无效，请输入 0-2！"
                 ;;
         esac
     done
@@ -815,15 +815,15 @@ client_install_both() {
 # 模块 7：客户端部署 - 切换默认主用内核
 # ==============================================================================
 client_switch_core() {
-    echo -e "\n${GREEN}=== 切换默认主用内核（同步修改开机自启与运行状态） ===${NC}"
+    echo -e "\n=== 切换默认主用内核（同步修改开机自启与运行状态） ==="
     local m_active=$(systemctl is-active mihomo 2>/dev/null || echo "未安装")
     local m_enabled=$(systemctl is-enabled mihomo 2>/dev/null || echo "未安装")
     local s_active=$(systemctl is-active sing-box 2>/dev/null || echo "未安装")
     local s_enabled=$(systemctl is-enabled sing-box 2>/dev/null || echo "未安装")
 
-    echo -e "当前内核状态："
-    echo -e "  Mihomo  -> 运行状态: ${CYAN}${m_active}${NC} | 开机自启: ${CYAN}${m_enabled}${NC}"
-    echo -e "  SingBox -> 运行状态: ${CYAN}${s_active}${NC} | 开机自启: ${CYAN}${s_enabled}${NC}"
+    echo "当前内核状态："
+    echo "  Mihomo  -> 运行状态: ${m_active} | 开机自启: ${m_enabled}"
+    echo "  SingBox -> 运行状态: ${s_active} | 开机自启: ${s_enabled}"
     echo ""
     echo "  1. 切换为 Mihomo 为主（禁用并停止 SingBox，启用并启动 Mihomo）"
     echo "  2. 切换为 SingBox 为主（禁用并停止 Mihomo，启用并启动 SingBox）"
@@ -833,29 +833,29 @@ client_switch_core() {
     case "$sw_choice" in
         1)
             if ! command -v /usr/local/bin/mihomo >/dev/null 2>&1 && [ ! -f /etc/systemd/system/mihomo.service ]; then
-                echo -e "${RED}错误：未检测到 Mihomo 服务，请先安装 Mihomo！${NC}"
+                echo "错误：未检测到 Mihomo 服务，请先安装 Mihomo！"
                 return 1
             fi
             systemctl disable --now sing-box 2>/dev/null || true
             systemctl enable --now mihomo
-            echo -e "\n${GREEN}✅ 已彻底切换为 Mihomo 为主用内核！${NC}"
+            echo -e "\n✅ 已彻底切换为 Mihomo 为主用内核！"
             systemctl status mihomo --no-pager
             ;;
         2)
             if ! command -v sing-box >/dev/null 2>&1; then
-                echo -e "${RED}错误：未检测到 SingBox 服务，请先安装 SingBox！${NC}"
+                echo "错误：未检测到 SingBox 服务，请先安装 SingBox！"
                 return 1
             fi
             systemctl disable --now mihomo 2>/dev/null || true
             systemctl enable --now sing-box
-            echo -e "\n${GREEN}✅ 已彻底切换为 SingBox 为主用内核！${NC}"
+            echo -e "\n✅ 已彻底切换为 SingBox 为主用内核！"
             systemctl status sing-box --no-pager
             ;;
         0)
             echo "已返回上一级菜单。"
             ;;
         *)
-            echo -e "${RED}无效选项，请输入 0-2！${NC}"
+            echo "无效选项，请输入 0-2！"
             ;;
     esac
 }
@@ -864,9 +864,9 @@ client_switch_core() {
 # 模块 8：客户端部署 - 查看当前网络与代理状态
 # ==============================================================================
 client_check_status() {
-    echo -e "\n${GREEN}====================================================${NC}"
-    echo -e "${GREEN}           旁路网关当前网络与代理内核状态           ${NC}"
-    echo -e "${GREEN}====================================================${NC}"
+    echo -e "\n===================================================="
+    echo "           旁路网关当前网络与代理内核状态"
+    echo "===================================================="
 
     local iface=$(ip route | awk '/default/ {print $5; exit}')
     local ips=$(ip -4 addr show "$iface" 2>/dev/null | awk '/inet / {print $2}' | tr '\n' ' ')
@@ -875,21 +875,21 @@ client_check_status() {
     local fwd4=$(sysctl -n net.ipv4.ip_forward 2>/dev/null || echo "0")
     local fwd6=$(sysctl -n net.ipv6.conf.all.forwarding 2>/dev/null || echo "0")
 
-    echo -e "${CYAN}[网络配置]${NC}"
-    echo -e "  主网卡接口 : ${GREEN}${iface:-未识别}${NC}"
-    echo -e "  本机 IPv4  : ${GREEN}${ips:-无}${NC}"
-    echo -e "  默认网关   : ${GREEN}${gw:-无}${NC}"
-    echo -e "  当前 DNS   : ${GREEN}${dns:-空 (警告: 未生效!)}${NC}"
-    echo -e "  内核转发   : IPv4=${GREEN}${fwd4}${NC} | IPv6=${GREEN}${fwd6}${NC}"
+    echo "[网络配置]"
+    echo "  主网卡接口 : ${iface:-未识别}"
+    echo "  本机 IPv4  : ${ips:-无}"
+    echo "  默认网关   : ${gw:-无}"
+    echo "  当前 DNS   : ${dns:-空 (警告: 未生效!)}"
+    echo "  内核转发   : IPv4=${fwd4} | IPv6=${fwd6}"
 
-    echo -e "\n${CYAN}[代理内核状态]${NC}"
+    echo -e "\n[代理内核状态]"
     local m_act=$(systemctl is-active mihomo 2>/dev/null || echo "未安装")
     local m_enb=$(systemctl is-enabled mihomo 2>/dev/null || echo "未安装")
     local s_act=$(systemctl is-active sing-box 2>/dev/null || echo "未安装")
     local s_enb=$(systemctl is-enabled sing-box 2>/dev/null || echo "未安装")
-    echo -e "  Mihomo     : 运行=${YELLOW}${m_act}${NC} | 开机自启=${YELLOW}${m_enb}${NC}"
-    echo -e "  SingBox    : 运行=${YELLOW}${s_act}${NC} | 开机自启=${YELLOW}${s_enb}${NC}"
-    echo -e "${GREEN}====================================================${NC}"
+    echo "  Mihomo     : 运行=${m_act} | 开机自启=${m_enb}"
+    echo "  SingBox    : 运行=${s_act} | 开机自启=${s_enb}"
+    echo "===================================================="
     read -p "按 [回车键] 返回菜单..." < /dev/tty
 }
 
@@ -898,7 +898,7 @@ client_check_status() {
 # ==============================================================================
 menu_client_node() {
     while true; do
-        echo -e "\n${CYAN}--- 客户端部署 > 代理内核安装与管理 ---${NC}"
+        echo -e "\n--- 客户端部署 > 代理内核安装与管理 ---"
         echo "  1. 单独安装 Mihomo"
         echo "  2. 单独安装 SingBox"
         echo "  3. 同时安装 Mihomo 和 SingBox（双内核互斥共存）"
@@ -911,14 +911,14 @@ menu_client_node() {
             3) client_install_both ;;
             4) client_switch_core ;;
             0) break ;;
-            *) echo -e "${RED}无效选项，请重新输入！${NC}" ;;
+            *) echo "无效选项，请重新输入！" ;;
         esac
     done
 }
 
 menu_client() {
     while true; do
-        echo -e "\n${CYAN}=== 客户端部署（本地旁路网关 / 透明代理） ===${NC}"
+        echo -e "\n=== 客户端部署（本地旁路网关 / 透明代理） ==="
         echo "  1. 旁路网关基础优化（清理普通用户 / 配置静态 IP 与锁定网关 DNS）"
         echo "  2. 代理内核管理（安装 Mihomo / SingBox / 双内核切换）"
         echo "  3. 查看当前网络与代理状态"
@@ -932,21 +932,21 @@ menu_client() {
             4)
                 read -p "确认立即重启系统？(y/n) [默认 n]: " rb_confirm < /dev/tty
                 if [[ "$rb_confirm" =~ ^[Yy]$ ]]; then
-                    echo -e "${YELLOW}正在重启系统...${NC}"
+                    echo "正在重启系统..."
                     reboot
                 else
                     echo "已取消重启。"
                 fi
                 ;;
             0) break ;;
-            *) echo -e "${RED}无效选项，请重新输入！${NC}" ;;
+            *) echo "无效选项，请重新输入！" ;;
         esac
     done
 }
 
 menu_server() {
     while true; do
-        echo -e "\n${CYAN}=== 服务端部署（海外 VPS 落地节点） ===${NC}"
+        echo -e "\n=== 服务端部署（海外 VPS 落地节点） ==="
         echo "  1. VPS 初始化与安全加固（时区 / Swap / IPv4优先 / Fail2ban / Docker / 防火墙与SSH端口）"
         echo "  2. 搭建 SingBox 代理节点（BBR / 安装内核 / 配置与校验 / 防火墙放行）"
         echo "  0. 返回上一级"
@@ -955,16 +955,16 @@ menu_server() {
             1) server_optimize ;;
             2) server_node_install ;;
             0) break ;;
-            *) echo -e "${RED}无效选项，请重新输入！${NC}" ;;
+            *) echo "无效选项，请重新输入！" ;;
         esac
     done
 }
 
 # 首页主循环入口
 while true; do
-    echo -e "\n${GREEN}======================================================${NC}"
-    echo -e "${GREEN}          VPS 节点 & 本地旁路网关一键部署脚本         ${NC}"
-    echo -e "${GREEN}======================================================${NC}"
+    echo -e "\n======================================================"
+    echo "          VPS 节点 & 本地旁路网关一键部署脚本"
+    echo "======================================================"
     echo "  1. 服务端部署（海外 VPS 落地节点）"
     echo "  2. 客户端部署（本地旁路网关 / 透明代理）"
     echo "  0. 退出脚本"
@@ -973,6 +973,6 @@ while true; do
         1) menu_server ;;
         2) menu_client ;;
         0) echo "已退出。"; exit 0 ;;
-        *) echo -e "${RED}无效选项，请重新输入！${NC}" ;;
+        *) echo "无效选项，请重新输入！" ;;
     esac
 done
