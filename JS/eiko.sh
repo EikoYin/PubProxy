@@ -148,7 +148,7 @@ EOF
 
     echo -e "\n${GREEN}=== 5. 是否安装 Docker（含日志大小限制） ===${NC}"
     echo "请选择是否安装 Docker："
-    echo "  1) 安装 Docker（自动配置单容器日志上限 100MB × 5 份）"
+    echo "  1) 安装 Docker（自动配置单容器日志上限 10MB × 3 份）"
     echo "  2) 跳过安装"
     read -p "请输入选项 [1 或 2] (默认 2): " docker_choice < /dev/tty
 
