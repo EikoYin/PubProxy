@@ -6,7 +6,7 @@
 
 - SubStore JS 脚本
 
-- VPS 配置及 Mihomo、SingBox 安装 sh 脚本
+- VPS 配置及安装 Mihomo、SingBox sh 脚本
 
 - iOS Quantumult X 和 Loon 防 DNS 泄漏分流规则
 
